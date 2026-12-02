@@ -142,6 +142,8 @@ data class FinancialObligationEntity(
     @ColumnInfo(name = "timezone_id")
     val timezoneId: String = TimeZone.getDefault().id,
     val status: String = "OPEN",
+    @ColumnInfo(name = "has_alarm")
+    val hasAlarm: Boolean = true,
     @ColumnInfo(name = "created_at_utc")
     val createdAtUtc: Long
 )

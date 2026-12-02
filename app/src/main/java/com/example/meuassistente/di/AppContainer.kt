@@ -32,6 +32,7 @@ import com.example.meuassistente.domain.usecase.ai.ExtractLocalDraftProposalUseC
 import com.example.meuassistente.domain.usecase.backup.BuildBackupPayloadUseCase
 import com.example.meuassistente.domain.usecase.backup.VerifyAndParseBackupUseCase
 import com.example.meuassistente.domain.usecase.finance.ConfirmPaymentUseCase
+import com.example.meuassistente.domain.usecase.finance.DeleteFinancialObligationUseCase
 import com.example.meuassistente.domain.usecase.finance.CreateFinancialObligationUseCase
 import com.example.meuassistente.domain.usecase.finance.SummarizeObligationsUseCase
 import com.example.meuassistente.domain.usecase.list.AddChecklistItemUseCase
@@ -207,6 +208,10 @@ class AppContainer(context: Context) {
 
     val confirmPaymentUseCase: ConfirmPaymentUseCase by lazy {
         ConfirmPaymentUseCase(financeRepository)
+    }
+
+    val deleteFinancialObligationUseCase: DeleteFinancialObligationUseCase by lazy {
+        DeleteFinancialObligationUseCase(financeRepository)
     }
 
     val summarizeObligationsUseCase: SummarizeObligationsUseCase by lazy {

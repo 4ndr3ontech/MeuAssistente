@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.AlarmOn
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Snooze
@@ -26,18 +27,25 @@ import com.example.meuassistente.ui.theme.MeuAssistenteTheme
 
 class AlarmAlertActivity : ComponentActivity() {
 
-    private fun triggerSnooze(taskId: Long, occurrenceId: Long, eventId: Long, minutes: Int) {
+    private fun clearAlertState(taskId: Long, occurrenceId: Long, eventId: Long, obligationId: Long) {
         UrgentAlarmService.stop(this)
+        NotificationHelper.cancelNotification(this, UrgentAlarmService.URGENT_NOTIFICATION_ID)
         if (taskId != -1L) NotificationHelper.cancelNotification(this, taskId.toInt())
         if (occurrenceId != -1L) NotificationHelper.cancelNotification(this, (occurrenceId + 200_000L).toInt())
         if (eventId != -1L) NotificationHelper.cancelNotification(this, (eventId + 400_000L).toInt())
+        if (obligationId != -1L) NotificationHelper.cancelNotification(this, (obligationId + 500_000L).toInt())
+    }
 
-        if (taskId != -1L || occurrenceId != -1L || eventId != -1L) {
+    private fun triggerSnooze(taskId: Long, occurrenceId: Long, eventId: Long, obligationId: Long, minutes: Int) {
+        clearAlertState(taskId, occurrenceId, eventId, obligationId)
+
+        if (taskId != -1L || occurrenceId != -1L || eventId != -1L || obligationId != -1L) {
             sendBroadcast(Intent(this, TaskAlarmReceiver::class.java).apply {
                 action = TaskAlarmReceiver.ACTION_SNOOZE_TASK
                 putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
                 putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
                 putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+                putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
                 putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, minutes)
             })
         }
@@ -47,6 +55,7 @@ class AlarmAlertActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setFinishOnTouchOutside(false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -54,20 +63,32 @@ class AlarmAlertActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
 
         val taskId = intent.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L)
         val occurrenceId = intent.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L)
         val eventId = intent.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L)
+        val obligationId = intent.getLongExtra(TaskScheduler.EXTRA_OBLIGATION_ID, -1L)
         val title = intent.getStringExtra(UrgentAlarmService.EXTRA_TITLE) ?: "Tarefa Agendada"
         val description = intent.getStringExtra(UrgentAlarmService.EXTRA_DESCRIPTION) ?: ""
 
+        val alertLabel = when {
+            obligationId != -1L -> "ALERTA FINANCEIRO"
+            eventId != -1L -> "ALERTA DE AGENDA"
+            else -> "ALERTA DE TAREFA"
+        }
+
+        val completeLabel = when {
+            obligationId != -1L -> "Confirmar Pagamento"
+            eventId != -1L -> "Concluir Compromisso"
+            else -> "Concluir Tarefa"
+        }
+
         setContent {
             BackHandler(enabled = true) {
-                // O alerta só encerra mediante intervenção explícita: Concluir ou Adiar
+                // O alerta só encerra mediante ação explícita na tela
             }
             MeuAssistenteTheme {
                 Surface(
@@ -87,7 +108,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = if (eventId != -1L) "ALERTA DE AGENDA" else "ALERTA DE TAREFA",
+                            text = alertLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
@@ -112,17 +133,15 @@ class AlarmAlertActivity : ComponentActivity() {
                         Spacer(Modifier.height(36.dp))
                         Button(
                             onClick = {
-                                UrgentAlarmService.stop(this@AlarmAlertActivity)
-                                if (taskId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, taskId.toInt())
-                                if (occurrenceId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, (occurrenceId + 200_000L).toInt())
-                                if (eventId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, (eventId + 400_000L).toInt())
+                                clearAlertState(taskId, occurrenceId, eventId, obligationId)
 
-                                if (taskId != -1L || occurrenceId != -1L || eventId != -1L) {
+                                if (taskId != -1L || occurrenceId != -1L || eventId != -1L || obligationId != -1L) {
                                     sendBroadcast(Intent(this@AlarmAlertActivity, TaskAlarmReceiver::class.java).apply {
                                         action = TaskAlarmReceiver.ACTION_COMPLETE_TASK
                                         putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
                                         putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
                                         putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+                                        putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
                                     })
                                 }
                                 finish()
@@ -131,16 +150,16 @@ class AlarmAlertActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.Check, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (eventId != -1L) "Concluir Compromisso" else "Concluir Tarefa", style = MaterialTheme.typography.titleMedium)
+                            Text(completeLabel, style = MaterialTheme.typography.titleMedium)
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             listOf(5, 15, 30).forEach { mins ->
                                 OutlinedButton(
-                                    onClick = { triggerSnooze(taskId, occurrenceId, eventId, mins) },
+                                    onClick = { triggerSnooze(taskId, occurrenceId, eventId, obligationId, mins) },
                                     modifier = Modifier.weight(1f).height(52.dp),
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
@@ -149,6 +168,18 @@ class AlarmAlertActivity : ComponentActivity() {
                                     Text("${mins}m", fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = {
+                                clearAlertState(taskId, occurrenceId, eventId, obligationId)
+                                finish()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Icon(Icons.Default.AlarmOff, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Parar Som e Fechar", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

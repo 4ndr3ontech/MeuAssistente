@@ -115,6 +115,7 @@ data class FinancialObligation(
     val dueAtUtc: Long,
     val timezoneId: String,
     val status: ObligationStatus = ObligationStatus.OPEN,
+    val hasAlarm: Boolean = true,
     val createdAtUtc: Long
 )
 

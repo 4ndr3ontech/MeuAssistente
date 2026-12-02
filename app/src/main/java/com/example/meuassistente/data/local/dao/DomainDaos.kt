@@ -118,6 +118,18 @@ interface FinanceDao {
     @Update
     suspend fun updateObligation(obligation: FinancialObligationEntity)
 
+    @Query("DELETE FROM payment_record WHERE obligation_id = :obligationId")
+    suspend fun deletePaymentsForObligation(obligationId: Long)
+
+    @Query("DELETE FROM financial_obligation WHERE id = :obligationId")
+    suspend fun deleteObligationById(obligationId: Long)
+
+    @Transaction
+    suspend fun deleteObligationWithPayments(obligationId: Long) {
+        deletePaymentsForObligation(obligationId)
+        deleteObligationById(obligationId)
+    }
+
     @Transaction
     suspend fun registerPaymentAndMarkPaid(
         obligation: FinancialObligationEntity,

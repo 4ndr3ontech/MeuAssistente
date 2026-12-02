@@ -1,5 +1,7 @@
 package com.example.meuassistente.ui.screen.modules
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,20 +19,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,32 +62,48 @@ import com.example.meuassistente.domain.repository.FinanceRepository
 import com.example.meuassistente.domain.rule.FinanceRules
 import com.example.meuassistente.domain.usecase.finance.ConfirmPaymentUseCase
 import com.example.meuassistente.domain.usecase.finance.CreateFinancialObligationUseCase
+import com.example.meuassistente.domain.usecase.finance.DeleteFinancialObligationUseCase
 import com.example.meuassistente.domain.usecase.finance.SummarizeObligationsUseCase
+import com.example.meuassistente.scheduler.NotificationHelper
+import com.example.meuassistente.scheduler.TaskScheduler
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TimeZone
-import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 @Composable
 fun FinanceScreen(
     financeRepository: FinanceRepository,
     createObligationUseCase: CreateFinancialObligationUseCase,
     confirmPaymentUseCase: ConfirmPaymentUseCase,
+    deleteObligationUseCase: DeleteFinancialObligationUseCase,
     summarizeObligationsUseCase: SummarizeObligationsUseCase,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val obligations by financeRepository.observeObligations().collectAsState(initial = emptyList())
+    val zoneId = remember { ZoneId.systemDefault() }
+
+    val initialDue = remember {
+        LocalDateTime.now(zoneId).plusDays(3).withHour(9).withMinute(0).withSecond(0).withNano(0)
+    }
+
     var titleInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
+    var schedulePaymentEnabled by remember { mutableStateOf(true) }
+    var dueDateTime by remember { mutableStateOf(initialDue) }
+    var alarmEnabled by remember { mutableStateOf(true) }
     var onlyOpenFilter by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var obligationToDelete by remember { mutableStateOf<FinancialObligation?>(null) }
 
     val nowUtc = System.currentTimeMillis()
     val summary = remember(obligations, nowUtc) {
@@ -86,9 +113,17 @@ fun FinanceScreen(
         obligations.filter { it.status == ObligationStatus.PAID }.sumOf { it.amountCents }
     }
 
-    val zoneId = remember { ZoneId.systemDefault() }
     val dueDateFormatter = remember {
         DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")).withZone(zoneId)
+    }
+    val dueDateTimeFormatter = remember {
+        DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm", Locale.forLanguageTag("pt-BR")).withZone(zoneId)
+    }
+    val pickerDateFormatter = remember {
+        DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+    }
+    val pickerTimeFormatter = remember {
+        DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
     }
 
     val displayedObligations = remember(obligations, onlyOpenFilter) {
@@ -99,12 +134,43 @@ fun FinanceScreen(
         }
     }
 
+    obligationToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { obligationToDelete = null },
+            title = { Text("Excluir conta") },
+            text = {
+                Text(
+                    "Deseja excluir \"${target.title}\" (${FinanceRules.formatCentsBrl(target.amountCents)})? Essa ação remove o registro e cancela o alarme."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = target.id
+                        obligationToDelete = null
+                        scope.launch {
+                            TaskScheduler.cancelObligation(context, id)
+                            NotificationHelper.cancelNotification(context, (id + 500_000L).toInt())
+                            deleteObligationUseCase(id)
+                        }
+                    }
+                ) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { obligationToDelete = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // TopBar limpa com seta à esquerda
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -138,7 +204,6 @@ fun FinanceScreen(
             }
         }
 
-        // Resumo em 3 colunas: Em aberto | Vencido | Pago
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -174,7 +239,6 @@ fun FinanceScreen(
             }
         }
 
-        // Formulário de nova obrigação
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -202,7 +266,15 @@ fun FinanceScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = { VoiceMicIconButton(currentText = titleInput, onAppendOrSetText = { titleInput = it; errorMessage = null } ) }
+                        trailingIcon = {
+                            VoiceMicIconButton(
+                                currentText = titleInput,
+                                onAppendOrSetText = {
+                                    titleInput = it
+                                    errorMessage = null
+                                }
+                            )
+                        }
                     )
                     OutlinedTextField(
                         value = amountInput,
@@ -216,6 +288,128 @@ fun FinanceScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Data e hora de pagamento",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (schedulePaymentEnabled) {
+                                    "Definir dia e horário exatos do vencimento"
+                                } else {
+                                    "Usar vencimento padrão em 3 dias às 09:00"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = schedulePaymentEnabled,
+                            onCheckedChange = { checked ->
+                                schedulePaymentEnabled = checked
+                                if (checked) {
+                                    dueDateTime = LocalDateTime.now(zoneId).plusDays(1).withHour(9).withMinute(0).withSecond(0).withNano(0)
+                                }
+                            }
+                        )
+                    }
+
+                    if (schedulePaymentEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            dueDateTime = dueDateTime
+                                                .withYear(year)
+                                                .withMonth(month + 1)
+                                                .withDayOfMonth(dayOfMonth)
+                                        },
+                                        dueDateTime.year,
+                                        dueDateTime.monthValue - 1,
+                                        dueDateTime.dayOfMonth
+                                    ).show()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Event,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(dueDateTime.format(pickerDateFormatter))
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            dueDateTime = dueDateTime
+                                                .withHour(hourOfDay)
+                                                .withMinute(minute)
+                                                .withSecond(0)
+                                                .withNano(0)
+                                        },
+                                        dueDateTime.hour,
+                                        dueDateTime.minute,
+                                        true
+                                    ).show()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccessTime,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(dueDateTime.format(pickerTimeFormatter))
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Alarm,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Notificação sonora e visual no horário",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Switch(
+                                checked = alarmEnabled,
+                                onCheckedChange = { alarmEnabled = it }
+                            )
+                        }
+                    }
+
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage!!,
@@ -230,19 +424,35 @@ fun FinanceScreen(
                                 errorMessage = "Informe um valor válido maior que zero."
                                 return@Button
                             }
+                            val resolvedDueUtc = if (schedulePaymentEnabled) {
+                                dueDateTime.atZone(zoneId).toInstant().toEpochMilli()
+                            } else {
+                                System.currentTimeMillis() + 3L * 24 * 3600_000L
+                            }
+                            val resolvedHasAlarm = schedulePaymentEnabled && alarmEnabled
                             scope.launch {
                                 runCatching {
                                     val currentNow = System.currentTimeMillis()
-                                    createObligationUseCase(
+                                    val savedId = createObligationUseCase(
                                         FinancialObligation(
                                             title = titleInput.trim(),
                                             amountCents = parsedCents,
-                                            dueAtUtc = currentNow + 3L * 24 * 3600_000L,
+                                            dueAtUtc = resolvedDueUtc,
                                             timezoneId = TimeZone.getDefault().id,
                                             status = ObligationStatus.OPEN,
+                                            hasAlarm = resolvedHasAlarm,
                                             createdAtUtc = currentNow
                                         )
                                     )
+                                    if (savedId > 0L) {
+                                        TaskScheduler.scheduleObligation(
+                                            context = context,
+                                            obligationId = savedId,
+                                            triggerAtMillis = resolvedDueUtc,
+                                            hasAlarm = resolvedHasAlarm,
+                                            isOpen = true
+                                        )
+                                    }
                                 }.onSuccess {
                                     titleInput = ""
                                     amountInput = ""
@@ -307,7 +517,11 @@ fun FinanceScreen(
         } else {
             items(displayedObligations, key = { it.id }) { obligation ->
                 val isPaid = obligation.status == ObligationStatus.PAID
-                val dueFormatted = dueDateFormatter.format(Instant.ofEpochMilli(obligation.dueAtUtc))
+                val dueFormatted = if (obligation.hasAlarm) {
+                    dueDateTimeFormatter.format(Instant.ofEpochMilli(obligation.dueAtUtc))
+                } else {
+                    dueDateFormatter.format(Instant.ofEpochMilli(obligation.dueAtUtc))
+                }
 
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -347,10 +561,14 @@ fun FinanceScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Event,
+                                    imageVector = if (obligation.hasAlarm && !isPaid) Icons.Rounded.Alarm else Icons.Rounded.Event,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = if (obligation.hasAlarm && !isPaid) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                                 Text(
                                     text = "Vencimento: $dueFormatted",
@@ -360,39 +578,56 @@ fun FinanceScreen(
                             }
                         }
 
-                        if (!isPaid) {
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        confirmPaymentUseCase(
-                                            obligation = obligation,
-                                            paidAmountCents = obligation.amountCents,
-                                            paidAtUtc = System.currentTimeMillis()
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (!isPaid) {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            TaskScheduler.cancelObligation(context, obligation.id)
+                                            NotificationHelper.cancelNotification(context, (obligation.id + 500_000L).toInt())
+                                            confirmPaymentUseCase(
+                                                obligation = obligation,
+                                                paidAmountCents = obligation.amountCents,
+                                                paidAtUtc = System.currentTimeMillis()
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text("Pagar", style = MaterialTheme.typography.labelMedium)
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "Pago",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { obligationToDelete = obligation }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Pagar", style = MaterialTheme.typography.labelMedium)
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Text(
-                                    text = "Pago",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Excluir conta",
+                                    tint = MaterialTheme.colorScheme.error
                                 )
                             }
                         }

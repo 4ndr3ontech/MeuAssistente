@@ -43,6 +43,15 @@ class ConfirmPaymentUseCase(
     }
 }
 
+class DeleteFinancialObligationUseCase(
+    private val repository: FinanceRepository
+) {
+    suspend operator fun invoke(obligationId: Long) {
+        require(obligationId > 0L) { "A obrigação financeira precisa ter um ID válido." }
+        repository.deleteObligation(obligationId)
+    }
+}
+
 class SummarizeObligationsUseCase {
     operator fun invoke(
         obligations: List<FinancialObligation>,

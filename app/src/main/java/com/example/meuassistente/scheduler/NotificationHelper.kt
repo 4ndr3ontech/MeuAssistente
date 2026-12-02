@@ -53,6 +53,7 @@ object NotificationHelper {
         taskId: Long = -1L,
         occurrenceId: Long = -1L,
         eventId: Long = -1L,
+        obligationId: Long = -1L,
         categoryLabel: String = "Tarefa",
         title: String,
         description: String
@@ -72,6 +73,7 @@ object NotificationHelper {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
             putExtra(UrgentAlarmService.EXTRA_TITLE, title)
             putExtra(UrgentAlarmService.EXTRA_DESCRIPTION, description)
         }
@@ -87,6 +89,7 @@ object NotificationHelper {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 5)
         }
         val snooze5PendingIntent = PendingIntent.getBroadcast(
@@ -101,6 +104,7 @@ object NotificationHelper {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 15)
         }
         val snooze15PendingIntent = PendingIntent.getBroadcast(
@@ -115,6 +119,7 @@ object NotificationHelper {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
         }
         val completePendingIntent = PendingIntent.getBroadcast(
             context,

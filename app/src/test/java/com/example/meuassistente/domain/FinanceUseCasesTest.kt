@@ -37,6 +37,11 @@ private class FakeFinanceRepository : FinanceRepository {
         }
     }
 
+        override suspend fun deleteObligation(obligationId: Long) {
+            obligations.value = obligations.value.filterNot { it.id == obligationId }
+            payments.value = payments.value.filterNot { it.obligationId == obligationId }
+        }
+
     fun currentObligations(): List<FinancialObligation> = obligations.value
     fun currentPayments(): List<PaymentRecord> = payments.value
 }

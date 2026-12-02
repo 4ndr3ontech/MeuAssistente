@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                     financeRepository = appContainer.financeRepository,
                                     createObligationUseCase = appContainer.createFinancialObligationUseCase,
                                     confirmPaymentUseCase = appContainer.confirmPaymentUseCase,
+                                    deleteObligationUseCase = appContainer.deleteFinancialObligationUseCase,
                                     summarizeObligationsUseCase = appContainer.summarizeObligationsUseCase,
                                     onBack = { activeSubModule = null }
                                 )

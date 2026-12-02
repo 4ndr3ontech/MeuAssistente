@@ -54,6 +54,19 @@ class RescheduleWorker(
             }
         }
 
+        val obligations = container.financeRepository.observeObligations().first()
+        obligations.forEach { ob ->
+            if (ob.status == com.example.meuassistente.domain.model.ObligationStatus.OPEN && ob.hasAlarm && ob.dueAtUtc > now) {
+                TaskScheduler.scheduleObligation(
+                    context = applicationContext,
+                    obligationId = ob.id,
+                    triggerAtMillis = ob.dueAtUtc,
+                    hasAlarm = true,
+                    isOpen = true
+                )
+            }
+        }
+
         return Result.success()
     }
 

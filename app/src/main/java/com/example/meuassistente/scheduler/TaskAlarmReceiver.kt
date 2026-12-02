@@ -7,7 +7,9 @@ import com.example.meuassistente.MeuAssistenteApp
 import com.example.meuassistente.data.local.AppDatabase
 import com.example.meuassistente.data.local.entity.RepeatInterval
 import com.example.meuassistente.data.local.entity.TaskCategory
+import com.example.meuassistente.domain.model.ObligationStatus
 import com.example.meuassistente.domain.model.OccurrenceStatus
+import com.example.meuassistente.domain.rule.FinanceRules
 import com.example.meuassistente.widget.TaskWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,13 +30,34 @@ class TaskAlarmReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L)
         val occurrenceId = intent.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L)
         val eventId = intent.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L)
-        if (taskId == -1L && occurrenceId == -1L && eventId == -1L) return
+        val obligationId = intent.getLongExtra(TaskScheduler.EXTRA_OBLIGATION_ID, -1L)
+        if (taskId == -1L && occurrenceId == -1L && eventId == -1L && obligationId == -1L) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val db = AppDatabase.getInstance(context)
                 val app = context.applicationContext as? MeuAssistenteApp
-                if (eventId != -1L) {
+                if (obligationId != -1L) {
+                    val ob = app?.container?.financeRepository?.observeObligations()?.first()?.find { it.id == obligationId }
+                    if (ob != null && ob.status == ObligationStatus.OPEN && ob.hasAlarm) {
+                        val amountLabel = FinanceRules.formatCentsBrl(ob.amountCents)
+                        val desc = "Vencimento de conta • Valor: $amountLabel"
+                        UrgentAlarmService.start(
+                            context = context,
+                            obligationId = ob.id,
+                            title = ob.title,
+                            description = desc
+                        )
+                        NotificationHelper.showPersistentReminder(
+                            context = context,
+                            notificationId = (ob.id + 500_000L).toInt(),
+                            obligationId = ob.id,
+                            categoryLabel = "Financeiro",
+                            title = ob.title,
+                            description = desc
+                        )
+                    }
+                } else if (eventId != -1L) {
                     val ev = app?.container?.agendaRepository?.observeEventsInRange(0L, Long.MAX_VALUE)?.first()?.find { it.id == eventId }
                     if (ev != null && ev.status == "SCHEDULED") {
                         app.container.agendaRepository.updateEvent(ev.copy(status = "COMPLETED"))
@@ -68,17 +91,26 @@ class TaskAlarmReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L)
         val occurrenceId = intent.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L)
         val eventId = intent.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L)
-        if (taskId == -1L && occurrenceId == -1L && eventId == -1L) return
+        val obligationId = intent.getLongExtra(TaskScheduler.EXTRA_OBLIGATION_ID, -1L)
+        if (taskId == -1L && occurrenceId == -1L && eventId == -1L && obligationId == -1L) return
         UrgentAlarmService.stop(context)
         if (taskId != -1L) NotificationHelper.cancelNotification(context, taskId.toInt())
         if (occurrenceId != -1L) NotificationHelper.cancelNotification(context, (occurrenceId + 200_000L).toInt())
         if (eventId != -1L) NotificationHelper.cancelNotification(context, (eventId + 400_000L).toInt())
+        if (obligationId != -1L) NotificationHelper.cancelNotification(context, (obligationId + 500_000L).toInt())
         val snoozeMinutes = intent.getIntExtra(EXTRA_SNOOZE_MINUTES, 5)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val container = (context.applicationContext as? MeuAssistenteApp)?.container
-                if (eventId != -1L) {
+                if (obligationId != -1L && container != null) {
+                    val ob = container.financeRepository.observeObligations().first().find { it.id == obligationId }
+                    if (ob != null && ob.status == ObligationStatus.OPEN) {
+                        val nextTrigger = System.currentTimeMillis() + snoozeMinutes * 60_000L
+                        container.financeRepository.saveObligation(ob.copy(dueAtUtc = nextTrigger, hasAlarm = true))
+                        TaskScheduler.scheduleObligation(context, ob.id, nextTrigger, hasAlarm = true, isOpen = true)
+                    }
+                } else if (eventId != -1L) {
                     val ev = container?.agendaRepository?.observeEventsInRange(0L, Long.MAX_VALUE)?.first()?.find { it.id == eventId }
                     if (ev != null && ev.status == "SCHEDULED") {
                         val newStart = System.currentTimeMillis() + snoozeMinutes * 60_000L
@@ -104,16 +136,28 @@ class TaskAlarmReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L)
         val occurrenceId = intent.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L)
         val eventId = intent.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L)
-        if (taskId == -1L && occurrenceId == -1L && eventId == -1L) return
+        val obligationId = intent.getLongExtra(TaskScheduler.EXTRA_OBLIGATION_ID, -1L)
+        if (taskId == -1L && occurrenceId == -1L && eventId == -1L && obligationId == -1L) return
         UrgentAlarmService.stop(context)
         if (taskId != -1L) NotificationHelper.cancelNotification(context, taskId.toInt())
         if (occurrenceId != -1L) NotificationHelper.cancelNotification(context, (occurrenceId + 200_000L).toInt())
         if (eventId != -1L) NotificationHelper.cancelNotification(context, (eventId + 400_000L).toInt())
+        if (obligationId != -1L) NotificationHelper.cancelNotification(context, (obligationId + 500_000L).toInt())
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val container = (context.applicationContext as? MeuAssistenteApp)?.container
-                if (eventId != -1L) {
+                if (obligationId != -1L && container != null) {
+                    val ob = container.financeRepository.observeObligations().first().find { it.id == obligationId }
+                    if (ob != null && ob.status == ObligationStatus.OPEN) {
+                        container.confirmPaymentUseCase(
+                            obligation = ob,
+                            paidAmountCents = ob.amountCents,
+                            paidAtUtc = System.currentTimeMillis()
+                        )
+                    }
+                    TaskScheduler.cancelObligation(context, obligationId)
+                } else if (eventId != -1L) {
                     val ev = container?.agendaRepository?.observeEventsInRange(0L, Long.MAX_VALUE)?.first()?.find { it.id == eventId }
                     if (ev != null) container.agendaRepository.updateEvent(ev.copy(status = "COMPLETED"))
                     TaskScheduler.cancelCalendarEvent(context, eventId)

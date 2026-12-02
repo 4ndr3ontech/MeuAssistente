@@ -37,6 +37,10 @@ class FinanceRepositoryImpl(
         )
     }
 
+    override suspend fun deleteObligation(obligationId: Long) {
+        financeDao.deleteObligationWithPayments(obligationId)
+    }
+
     private fun FinancialObligationEntity.toDomain(): FinancialObligation = FinancialObligation(
         id = id,
         title = title,
@@ -44,6 +48,7 @@ class FinanceRepositoryImpl(
         dueAtUtc = dueAtUtc,
         timezoneId = timezoneId,
         status = ObligationStatus.fromName(status),
+        hasAlarm = hasAlarm,
         createdAtUtc = createdAtUtc
     )
 
@@ -54,6 +59,7 @@ class FinanceRepositoryImpl(
         dueAtUtc = dueAtUtc,
         timezoneId = timezoneId,
         status = status.name,
+        hasAlarm = hasAlarm,
         createdAtUtc = createdAtUtc
     )
 

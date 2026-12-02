@@ -41,6 +41,7 @@ interface FinanceRepository {
     fun observePayments(obligationId: Long): Flow<List<PaymentRecord>>
     suspend fun saveObligation(obligation: FinancialObligation): Long
     suspend fun confirmPayment(obligation: FinancialObligation, payment: PaymentRecord)
+    suspend fun deleteObligation(obligationId: Long)
 }
 
 interface ChecklistRepository {

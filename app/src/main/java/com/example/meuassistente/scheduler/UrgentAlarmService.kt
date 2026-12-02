@@ -33,21 +33,57 @@ class UrgentAlarmService : Service() {
         val taskId = intent?.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L) ?: -1L
         val occurrenceId = intent?.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L) ?: -1L
         val eventId = intent?.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L) ?: -1L
+        val obligationId = intent?.getLongExtra(TaskScheduler.EXTRA_OBLIGATION_ID, -1L) ?: -1L
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Lembrete Agendado"
         val description = intent?.getStringExtra(EXTRA_DESCRIPTION) ?: ""
 
-        startForegroundNotification(taskId, occurrenceId, eventId, title, description)
+        startForegroundNotification(taskId, occurrenceId, eventId, obligationId, title, description)
         startAlarmAudioAndVibration()
+        launchAlertActivity(taskId, occurrenceId, eventId, obligationId, title, description)
 
+        return START_NOT_STICKY
+    }
 
+    private fun buildAlertIntent(
+        taskId: Long,
+        occurrenceId: Long,
+        eventId: Long,
+        obligationId: Long,
+        title: String,
+        description: String
+    ): Intent {
+        return Intent(this, AlarmAlertActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
+            putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_DESCRIPTION, description)
+        }
+    }
 
-        return START_STICKY
+    private fun launchAlertActivity(
+        taskId: Long,
+        occurrenceId: Long,
+        eventId: Long,
+        obligationId: Long,
+        title: String,
+        description: String
+    ) {
+        val alertIntent = buildAlertIntent(taskId, occurrenceId, eventId, obligationId, title, description)
+        runCatching { startActivity(alertIntent) }
     }
 
     private fun startForegroundNotification(
         taskId: Long,
         occurrenceId: Long,
         eventId: Long,
+        obligationId: Long,
         title: String,
         description: String
     ) {
@@ -63,16 +99,14 @@ class UrgentAlarmService : Service() {
         }
         manager.createNotificationChannel(channel)
 
-        val uniqueKey = when { eventId != -1L -> (eventId + 400_000L).toInt(); occurrenceId != -1L -> (occurrenceId + 200_000L).toInt(); else -> taskId.toInt() }
-
-        val fullScreenIntent = Intent(this, AlarmAlertActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
-            putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
-            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
-            putExtra(EXTRA_TITLE, title)
-            putExtra(EXTRA_DESCRIPTION, description)
+        val uniqueKey = when {
+            obligationId != -1L -> (obligationId + 500_000L).toInt()
+            eventId != -1L -> (eventId + 400_000L).toInt()
+            occurrenceId != -1L -> (occurrenceId + 200_000L).toInt()
+            else -> taskId.toInt()
         }
+
+        val fullScreenIntent = buildAlertIntent(taskId, occurrenceId, eventId, obligationId, title, description)
         val fullScreenPi = PendingIntent.getActivity(
             this,
             uniqueKey + 5000,
@@ -85,6 +119,7 @@ class UrgentAlarmService : Service() {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 5)
         }
         val snooze5Pi = PendingIntent.getBroadcast(
@@ -99,6 +134,7 @@ class UrgentAlarmService : Service() {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 15)
         }
         val snooze15Pi = PendingIntent.getBroadcast(
@@ -113,6 +149,7 @@ class UrgentAlarmService : Service() {
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
             putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+            putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
         }
         val completePi = PendingIntent.getBroadcast(
             this,
@@ -134,6 +171,7 @@ class UrgentAlarmService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setContentIntent(fullScreenPi)
             .setFullScreenIntent(fullScreenPi, true)
             .addAction(0, "Adiar 5 min", snooze5Pi)
             .addAction(0, "Adiar 15 min", snooze15Pi)
@@ -179,21 +217,31 @@ class UrgentAlarmService : Service() {
             getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
         val pattern = longArrayOf(0, 700, 400, 700, 400)
-        vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        runCatching {
+            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        }
     }
 
     private fun stopAlarmMedia() {
         runCatching {
             mediaPlayer?.stop()
+        }
+        runCatching {
+            mediaPlayer?.reset()
             mediaPlayer?.release()
         }
         mediaPlayer = null
-        vibrator?.cancel()
+        runCatching {
+            vibrator?.cancel()
+        }
+        vibrator = null
     }
 
     private fun stopAlarmAndSelf() {
         stopAlarmMedia()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
         stopSelf()
     }
 
@@ -216,13 +264,15 @@ class UrgentAlarmService : Service() {
             taskId: Long = -1L,
             occurrenceId: Long = -1L,
             eventId: Long = -1L,
+            obligationId: Long = -1L,
             title: String,
             description: String
         ) {
             val intent = Intent(context, UrgentAlarmService::class.java).apply {
                 putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
                 putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
-            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+                putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
+                putExtra(TaskScheduler.EXTRA_OBLIGATION_ID, obligationId)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_DESCRIPTION, description)
             }
@@ -234,6 +284,7 @@ class UrgentAlarmService : Service() {
                 action = ACTION_STOP
             }
             runCatching { context.startService(intent) }
+            runCatching { context.stopService(Intent(context, UrgentAlarmService::class.java)) }
         }
     }
 }
