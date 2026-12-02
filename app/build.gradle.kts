@@ -28,6 +28,12 @@ android {
         versionCode = 7
         versionName = "2.2.2"
 
+        buildConfigField(
+            "String",
+            "UPDATE_MANIFEST_URL",
+            "\"https://fresh-cabinets-efficiently-architectural.trycloudflare.com/version.json\""
+        )
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,6 +65,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
