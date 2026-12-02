@@ -33,8 +33,39 @@ interface TaskSeriesDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertOccurrence(occurrence: TaskOccurrenceEntity): Long
 
+    @Transaction
+    suspend fun insertSeriesAndInitialOccurrence(
+        series: TaskSeriesEntity,
+        occurrence: TaskOccurrenceEntity
+    ): Long {
+        val resolvedSeriesId = if (series.id == 0L) {
+            insertSeries(series)
+        } else {
+            series.id
+        }
+        return insertOccurrence(occurrence.copy(taskSeriesId = resolvedSeriesId))
+    }
+
     @Update
     suspend fun updateOccurrence(occurrence: TaskOccurrenceEntity)
+
+    @Query("SELECT id FROM task_occurrence WHERE task_series_id = :seriesId")
+    suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long>
+
+    @Query("DELETE FROM task_occurrence WHERE id = :occurrenceId")
+    suspend fun deleteOccurrenceById(occurrenceId: Long)
+
+    @Query("DELETE FROM task_occurrence WHERE task_series_id = :seriesId")
+    suspend fun deleteOccurrencesBySeriesId(seriesId: Long)
+
+    @Query("DELETE FROM task_series WHERE id = :seriesId")
+    suspend fun deleteSeriesById(seriesId: Long)
+
+    @Transaction
+    suspend fun deleteSeriesWithOccurrences(seriesId: Long) {
+        deleteOccurrencesBySeriesId(seriesId)
+        deleteSeriesById(seriesId)
+    }
 }
 
 @Dao
@@ -47,6 +78,9 @@ interface CalendarEventDao {
 
     @Update
     suspend fun updateEvent(event: CalendarEventEntity)
+
+    @Query("DELETE FROM calendar_event WHERE id = :id")
+    suspend fun deleteEventById(id: Long)
 }
 
 @Dao

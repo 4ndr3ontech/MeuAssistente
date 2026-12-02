@@ -26,16 +26,18 @@ import com.example.meuassistente.ui.theme.MeuAssistenteTheme
 
 class AlarmAlertActivity : ComponentActivity() {
 
-    private fun triggerSnooze(taskId: Long, occurrenceId: Long, minutes: Int) {
+    private fun triggerSnooze(taskId: Long, occurrenceId: Long, eventId: Long, minutes: Int) {
         UrgentAlarmService.stop(this)
         if (taskId != -1L) NotificationHelper.cancelNotification(this, taskId.toInt())
         if (occurrenceId != -1L) NotificationHelper.cancelNotification(this, (occurrenceId + 200_000L).toInt())
+        if (eventId != -1L) NotificationHelper.cancelNotification(this, (eventId + 400_000L).toInt())
 
-        if (taskId != -1L || occurrenceId != -1L) {
+        if (taskId != -1L || occurrenceId != -1L || eventId != -1L) {
             sendBroadcast(Intent(this, TaskAlarmReceiver::class.java).apply {
                 action = TaskAlarmReceiver.ACTION_SNOOZE_TASK
                 putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
                 putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+                putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
                 putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, minutes)
             })
         }
@@ -59,6 +61,7 @@ class AlarmAlertActivity : ComponentActivity() {
 
         val taskId = intent.getLongExtra(TaskScheduler.EXTRA_TASK_ID, -1L)
         val occurrenceId = intent.getLongExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, -1L)
+        val eventId = intent.getLongExtra(TaskScheduler.EXTRA_EVENT_ID, -1L)
         val title = intent.getStringExtra(UrgentAlarmService.EXTRA_TITLE) ?: "Tarefa Agendada"
         val description = intent.getStringExtra(UrgentAlarmService.EXTRA_DESCRIPTION) ?: ""
 
@@ -84,7 +87,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            text = "ALERTA DE TAREFA",
+                            text = if (eventId != -1L) "ALERTA DE AGENDA" else "ALERTA DE TAREFA",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
@@ -112,12 +115,14 @@ class AlarmAlertActivity : ComponentActivity() {
                                 UrgentAlarmService.stop(this@AlarmAlertActivity)
                                 if (taskId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, taskId.toInt())
                                 if (occurrenceId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, (occurrenceId + 200_000L).toInt())
+                                if (eventId != -1L) NotificationHelper.cancelNotification(this@AlarmAlertActivity, (eventId + 400_000L).toInt())
 
-                                if (taskId != -1L || occurrenceId != -1L) {
+                                if (taskId != -1L || occurrenceId != -1L || eventId != -1L) {
                                     sendBroadcast(Intent(this@AlarmAlertActivity, TaskAlarmReceiver::class.java).apply {
                                         action = TaskAlarmReceiver.ACTION_COMPLETE_TASK
                                         putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
                                         putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+                                        putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
                                     })
                                 }
                                 finish()
@@ -126,7 +131,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         ) {
                             Icon(Icons.Default.Check, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Concluir Tarefa", style = MaterialTheme.typography.titleMedium)
+                            Text(if (eventId != -1L) "Concluir Compromisso" else "Concluir Tarefa", style = MaterialTheme.typography.titleMedium)
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(
@@ -135,7 +140,7 @@ class AlarmAlertActivity : ComponentActivity() {
                         ) {
                             listOf(5, 15, 30).forEach { mins ->
                                 OutlinedButton(
-                                    onClick = { triggerSnooze(taskId, occurrenceId, mins) },
+                                    onClick = { triggerSnooze(taskId, occurrenceId, eventId, mins) },
                                     modifier = Modifier.weight(1f).height(52.dp),
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {

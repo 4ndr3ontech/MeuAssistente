@@ -47,6 +47,13 @@ class RescheduleWorker(
             }
         }
 
+        val events = container.agendaRepository.observeEventsInRange(now, Long.MAX_VALUE).first()
+        events.forEach { ev ->
+            if (ev.status == "SCHEDULED" && ev.startAtUtc > now) {
+                TaskScheduler.scheduleCalendarEvent(applicationContext, ev.id, ev.startAtUtc, true)
+            }
+        }
+
         return Result.success()
     }
 

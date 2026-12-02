@@ -24,6 +24,7 @@ import com.example.meuassistente.domain.repository.NoteRepository
 import com.example.meuassistente.domain.repository.RoutineRepository
 import com.example.meuassistente.domain.repository.TaskDomainRepository
 import com.example.meuassistente.domain.usecase.agenda.CancelCalendarEventUseCase
+import com.example.meuassistente.domain.usecase.agenda.DeleteCalendarEventUseCase
 import com.example.meuassistente.domain.usecase.agenda.ObserveAgendaRangeUseCase
 import com.example.meuassistente.domain.usecase.agenda.RescheduleCalendarEventUseCase
 import com.example.meuassistente.domain.usecase.agenda.SaveCalendarEventUseCase
@@ -46,6 +47,8 @@ import com.example.meuassistente.domain.usecase.statistics.ComputeProductivitySn
 import com.example.meuassistente.domain.usecase.statistics.ProductivitySnapshot
 import com.example.meuassistente.domain.usecase.task.CancelOccurrenceUseCase
 import com.example.meuassistente.domain.usecase.task.CompleteTaskOccurrenceUseCase
+import com.example.meuassistente.domain.usecase.task.DeleteTaskOccurrenceUseCase
+import com.example.meuassistente.domain.usecase.task.DeleteTaskSeriesUseCase
 import com.example.meuassistente.domain.usecase.task.CreateTaskSeriesUseCase
 import com.example.meuassistente.domain.usecase.task.ReopenTaskOccurrenceUseCase
 import com.example.meuassistente.domain.usecase.task.RescheduleOccurrenceUseCase
@@ -134,6 +137,18 @@ class AppContainer(context: Context) {
         }
     }
 
+    val deleteTaskSeriesUseCase: DeleteTaskSeriesUseCase by lazy {
+        DeleteTaskSeriesUseCase(taskDomainRepository) { occId ->
+            TaskScheduler.cancelOccurrence(appContext, occId)
+        }
+    }
+
+    val deleteTaskOccurrenceUseCase: DeleteTaskOccurrenceUseCase by lazy {
+        DeleteTaskOccurrenceUseCase(taskDomainRepository) { occId ->
+            TaskScheduler.cancelOccurrence(appContext, occId)
+        }
+    }
+
     val rescheduleOccurrenceUseCase: RescheduleOccurrenceUseCase by lazy {
         RescheduleOccurrenceUseCase(taskDomainRepository) { occId, triggerUtc, hasAlarm ->
             TaskScheduler.scheduleOccurrence(appContext, occId, triggerUtc, hasAlarm)
@@ -147,15 +162,19 @@ class AppContainer(context: Context) {
     }
 
     val saveCalendarEventUseCase: SaveCalendarEventUseCase by lazy {
-        SaveCalendarEventUseCase(agendaRepository)
+        SaveCalendarEventUseCase(agendaRepository) { id, startUtc, active -> TaskScheduler.scheduleCalendarEvent(appContext, id, startUtc, active) }
     }
 
     val rescheduleCalendarEventUseCase: RescheduleCalendarEventUseCase by lazy {
-        RescheduleCalendarEventUseCase(agendaRepository)
+        RescheduleCalendarEventUseCase(agendaRepository) { id, startUtc, active -> TaskScheduler.scheduleCalendarEvent(appContext, id, startUtc, active) }
     }
 
     val cancelCalendarEventUseCase: CancelCalendarEventUseCase by lazy {
-        CancelCalendarEventUseCase(agendaRepository)
+        CancelCalendarEventUseCase(agendaRepository) { id -> TaskScheduler.cancelCalendarEvent(appContext, id) }
+    }
+
+    val deleteCalendarEventUseCase: DeleteCalendarEventUseCase by lazy {
+        DeleteCalendarEventUseCase(agendaRepository) { id -> TaskScheduler.cancelCalendarEvent(appContext, id) }
     }
 
     val observeAgendaRangeUseCase: ObserveAgendaRangeUseCase by lazy {

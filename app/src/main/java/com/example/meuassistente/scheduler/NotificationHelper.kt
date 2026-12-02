@@ -52,6 +52,7 @@ object NotificationHelper {
         notificationId: Int,
         taskId: Long = -1L,
         occurrenceId: Long = -1L,
+        eventId: Long = -1L,
         categoryLabel: String = "Tarefa",
         title: String,
         description: String
@@ -70,6 +71,7 @@ object NotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
             putExtra(UrgentAlarmService.EXTRA_TITLE, title)
             putExtra(UrgentAlarmService.EXTRA_DESCRIPTION, description)
         }
@@ -84,6 +86,7 @@ object NotificationHelper {
             action = TaskAlarmReceiver.ACTION_SNOOZE_TASK
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 5)
         }
         val snooze5PendingIntent = PendingIntent.getBroadcast(
@@ -97,6 +100,7 @@ object NotificationHelper {
             action = TaskAlarmReceiver.ACTION_SNOOZE_TASK
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
             putExtra(TaskAlarmReceiver.EXTRA_SNOOZE_MINUTES, 15)
         }
         val snooze15PendingIntent = PendingIntent.getBroadcast(
@@ -110,6 +114,7 @@ object NotificationHelper {
             action = TaskAlarmReceiver.ACTION_COMPLETE_TASK
             putExtra(TaskScheduler.EXTRA_TASK_ID, taskId)
             putExtra(TaskScheduler.EXTRA_OCCURRENCE_ID, occurrenceId)
+            putExtra(TaskScheduler.EXTRA_EVENT_ID, eventId)
         }
         val completePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -131,6 +136,7 @@ object NotificationHelper {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(openPendingIntent)
+            .setFullScreenIntent(openPendingIntent, true)
             .addAction(0, "Adiar 5 min", snooze5PendingIntent)
             .addAction(0, "Adiar 15 min", snooze15PendingIntent)
             .addAction(0, "Concluir", completePendingIntent)

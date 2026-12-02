@@ -31,24 +31,31 @@ class TaskDomainRepositoryImpl(
         series: TaskSeries,
         initialTriggerUtc: Long
     ): Long {
-        val seriesId = if (series.id == 0L) {
-            taskSeriesDao.insertSeries(series.toEntity())
-        } else {
-            series.id
-        }
-        taskSeriesDao.insertOccurrence(
-            TaskOccurrenceEntity(
-                taskSeriesId = seriesId,
+        return taskSeriesDao.insertSeriesAndInitialOccurrence(
+            series = series.toEntity(),
+            occurrence = TaskOccurrenceEntity(
+                taskSeriesId = 0L,
                 scheduledAtUtc = initialTriggerUtc,
                 timezoneId = series.timezoneId,
                 status = OccurrenceStatus.PENDING.name
             )
         )
-        return seriesId
     }
 
     override suspend fun updateOccurrence(occurrence: TaskOccurrence) {
         taskSeriesDao.updateOccurrence(occurrence.toEntity())
+    }
+
+    override suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long> {
+        return taskSeriesDao.getOccurrenceIdsForSeries(seriesId)
+    }
+
+    override suspend fun deleteSeries(seriesId: Long) {
+        taskSeriesDao.deleteSeriesWithOccurrences(seriesId)
+    }
+
+    override suspend fun deleteOccurrence(occurrenceId: Long) {
+        taskSeriesDao.deleteOccurrenceById(occurrenceId)
     }
 
     private fun TaskSeriesEntity.toDomain(): TaskSeries = TaskSeries(

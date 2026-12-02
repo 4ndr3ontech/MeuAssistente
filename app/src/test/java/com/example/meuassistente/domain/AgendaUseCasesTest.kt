@@ -33,6 +33,10 @@ private class FakeAgendaRepository : AgendaRepository {
         events.value = events.value.map { if (it.id == event.id) event else it }
     }
 
+    override suspend fun deleteEvent(event: CalendarEvent) {
+        events.value = events.value.filterNot { it.id == event.id }
+    }
+
     fun currentEvents(): List<CalendarEvent> = events.value
 }
 

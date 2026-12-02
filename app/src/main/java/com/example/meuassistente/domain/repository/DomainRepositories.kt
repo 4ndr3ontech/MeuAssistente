@@ -17,12 +17,16 @@ interface TaskDomainRepository {
     fun observeOccurrencesBetween(startUtc: Long, endUtc: Long): Flow<List<TaskOccurrence>>
     suspend fun createSeriesWithInitialOccurrence(series: TaskSeries, initialTriggerUtc: Long): Long
     suspend fun updateOccurrence(occurrence: TaskOccurrence)
+    suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long>
+    suspend fun deleteSeries(seriesId: Long)
+    suspend fun deleteOccurrence(occurrenceId: Long)
 }
 
 interface AgendaRepository {
     fun observeEventsInRange(startUtc: Long, endUtc: Long): Flow<List<CalendarEvent>>
     suspend fun saveEvent(event: CalendarEvent): Long
     suspend fun updateEvent(event: CalendarEvent)
+    suspend fun deleteEvent(event: CalendarEvent)
 }
 
 interface RoutineRepository {

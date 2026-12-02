@@ -175,7 +175,8 @@ class MainActivity : ComponentActivity() {
                                 observeAgendaRangeUseCase = appContainer.observeAgendaRangeUseCase,
                                 saveCalendarEventUseCase = appContainer.saveCalendarEventUseCase,
                                 rescheduleCalendarEventUseCase = appContainer.rescheduleCalendarEventUseCase,
-                                cancelCalendarEventUseCase = appContainer.cancelCalendarEventUseCase
+                                cancelCalendarEventUseCase = appContainer.cancelCalendarEventUseCase,
+                                deleteCalendarEventUseCase = appContainer.deleteCalendarEventUseCase
                             )
                         }
                         composable(MainDestination.ADD.route) {
@@ -209,6 +210,8 @@ class MainActivity : ComponentActivity() {
                                     snoozeOccurrenceUseCase = appContainer.snoozeTaskOccurrenceUseCase,
                                     reopenOccurrenceUseCase = appContainer.reopenTaskOccurrenceUseCase,
                                     cancelOccurrenceUseCase = appContainer.cancelOccurrenceUseCase,
+                                    deleteTaskSeriesUseCase = appContainer.deleteTaskSeriesUseCase,
+                                    deleteTaskOccurrenceUseCase = appContainer.deleteTaskOccurrenceUseCase,
                                     onOpenLegacyTasks = { showLegacyTasks = true }
                                 )
                             }

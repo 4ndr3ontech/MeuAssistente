@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
@@ -61,6 +62,8 @@ import com.example.meuassistente.domain.model.TaskSeries
 import com.example.meuassistente.domain.repository.TaskDomainRepository
 import com.example.meuassistente.domain.usecase.task.CancelOccurrenceUseCase
 import com.example.meuassistente.domain.usecase.task.CompleteTaskOccurrenceUseCase
+import com.example.meuassistente.domain.usecase.task.DeleteTaskOccurrenceUseCase
+import com.example.meuassistente.domain.usecase.task.DeleteTaskSeriesUseCase
 import com.example.meuassistente.domain.usecase.task.CreateTaskSeriesUseCase
 import com.example.meuassistente.domain.usecase.task.ReopenTaskOccurrenceUseCase
 import com.example.meuassistente.domain.usecase.task.SnoozeTaskOccurrenceUseCase
@@ -70,8 +73,22 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import com.example.meuassistente.data.local.entity.TaskCategory
+import java.time.ZoneOffset
+import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 private fun RecurrenceType.toPtLabel(): String = when (this) {
     RecurrenceType.NONE -> "Única"
@@ -89,6 +106,7 @@ private fun OccurrenceStatus.toPtLabel(): String = when (this) {
     OccurrenceStatus.CANCELLED -> "Cancelada"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksHubScreen(
     taskDomainRepository: TaskDomainRepository,
@@ -99,6 +117,8 @@ fun TasksHubScreen(
     snoozeOccurrenceUseCase: SnoozeTaskOccurrenceUseCase,
     reopenOccurrenceUseCase: ReopenTaskOccurrenceUseCase,
     cancelOccurrenceUseCase: CancelOccurrenceUseCase,
+    deleteTaskSeriesUseCase: DeleteTaskSeriesUseCase,
+    deleteTaskOccurrenceUseCase: DeleteTaskOccurrenceUseCase,
     onOpenLegacyTasks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -107,15 +127,31 @@ fun TasksHubScreen(
     val occurrenceEntities by occurrencesFlow.collectAsState(initial = emptyList())
 
     var selectedSection by remember { mutableIntStateOf(0) } // 0 = Ocorrências, 1 = Séries
+    val zoneId = remember { ZoneId.systemDefault() }
     var titleInput by remember { mutableStateOf("") }
+    var descriptionInput by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(TaskCategory.GERAL) }
+    var hasAlarmInput by remember { mutableStateOf(true) }
     var recurrenceType by remember { mutableStateOf(RecurrenceType.DAILY) }
+    var scheduledDateTime by remember {
+        mutableStateOf(LocalDateTime.now(zoneId).plusHours(1).withSecond(0).withNano(0))
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pendingDeleteSeries by remember { mutableStateOf<TaskSeries?>(null) }
+    var pendingDeleteOccurrenceId by remember { mutableStateOf<Long?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     val draftRulesBySeriesId = remember { mutableStateMapOf<Long, RecurrenceType>() }
 
-    val zoneId = remember { ZoneId.systemDefault() }
     val formatter = remember {
         DateTimeFormatter.ofPattern("dd/MM • HH:mm", Locale.forLanguageTag("pt-BR")).withZone(zoneId)
+    }
+    val scheduledDateFormatter = remember {
+        DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.forLanguageTag("pt-BR"))
+    }
+    val scheduledTimeFormatter = remember {
+        DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("pt-BR"))
     }
 
     val seriesById = remember(seriesList) { seriesList.associateBy { it.id } }
@@ -201,7 +237,51 @@ fun TasksHubScreen(
                         label = { Text("Título da tarefa") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = titleInput, onAppendOrSetText = { titleInput = it; errorMessage = null; statusMessage = null } ) }
+                    )
+
+                    OutlinedTextField(
+                        value = descriptionInput,
+                        onValueChange = {
+                            descriptionInput = it
+                            errorMessage = null
+                            statusMessage = null
+                        },
+                        label = { Text("Detalhes (opcional)") },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = descriptionInput, onAppendOrSetText = { descriptionInput = it; errorMessage = null; statusMessage = null } ) }
+                    )
+
+                    Text(
+                        text = "Categoria",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TaskCategory.entries.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat.label) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Repetição",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Row(
@@ -217,6 +297,123 @@ fun TasksHubScreen(
                                 label = { Text(label) }
                             )
                         }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccessTime,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Data e hora do disparo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Text(
+                                    text = "${scheduledDateTime.format(scheduledDateFormatter)} • ${scheduledDateTime.format(scheduledTimeFormatter)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showDatePicker = true },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(scheduledDateTime.format(scheduledDateFormatter)) }
+
+                                OutlinedButton(
+                                    onClick = { showTimePicker = true },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(scheduledDateTime.format(scheduledTimeFormatter)) }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        scheduledDateTime = LocalDateTime.now(zoneId).plusMinutes(15).withSecond(0).withNano(0)
+                                        errorMessage = null
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) { Text("+15 min") }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        scheduledDateTime = LocalDateTime.now(zoneId).plusHours(1).withSecond(0).withNano(0)
+                                        errorMessage = null
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) { Text("+1 hora") }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        scheduledDateTime = scheduledDateTime.plusDays(1)
+                                        errorMessage = null
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) { Text("+1 dia") }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        scheduledDateTime = scheduledDateTime.minusMinutes(15)
+                                        errorMessage = null
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) { Text("-15 min") }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Disparar alarme e notificação",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Switch(
+                            checked = hasAlarmInput,
+                            onCheckedChange = { hasAlarmInput = it }
+                        )
                     }
 
                     if (errorMessage != null) {
@@ -259,18 +456,22 @@ fun TasksHubScreen(
                             scope.launch {
                                 runCatching {
                                     val now = System.currentTimeMillis()
-                                    val defaultTz = TimeZone.getDefault().id
+                                    val triggerUtc = scheduledDateTime.atZone(zoneId).toInstant().toEpochMilli()
                                     createTaskSeriesUseCase(
                                         series = TaskSeries(
                                             title = titleInput.trim(),
+                                            description = descriptionInput.trim(),
+                                            category = selectedCategory.name,
                                             recurrence = RecurrenceSpec(recurrenceType, 1),
-                                            timezoneId = defaultTz,
+                                            hasAlarm = hasAlarmInput,
+                                            timezoneId = zoneId.id,
                                             createdAtUtc = now
                                         ),
-                                        initialTriggerUtc = now + 3_600_000L
+                                        initialTriggerUtc = triggerUtc
                                     )
                                 }.onSuccess {
                                     titleInput = ""
+                                    descriptionInput = ""
                                     errorMessage = null
                                     statusMessage = "Tarefa criada com sucesso!"
                                 }.onFailure { err ->
@@ -517,6 +718,25 @@ fun TasksHubScreen(
                                         Text("Cancelar", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
+
+                                OutlinedButton(
+                                    onClick = { pendingDeleteOccurrenceId = domainOcc.id },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text(
+                                        "Excluir",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -586,30 +806,50 @@ fun TasksHubScreen(
                                 }
                             }
 
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        runCatching {
-                                            updateTaskSeriesRuleUseCase(
-                                                series = seriesItem,
-                                                newRecurrence = RecurrenceSpec(
-                                                    type = selectedType,
-                                                    interval = seriesItem.recurrence.interval.coerceAtLeast(1)
-                                                )
-                                            )
-                                        }.onSuccess { updated ->
-                                            draftRulesBySeriesId.remove(seriesItem.id)
-                                            errorMessage = null
-                                            statusMessage = "Regra de \"${updated.title}\" atualizada para ${updated.recurrence.type.toPtLabel()}."
-                                        }.onFailure { err ->
-                                            errorMessage = err.message ?: "Falha ao atualizar regra."
-                                        }
-                                    }
-                                },
-                                enabled = hasChanges,
-                                shape = RoundedCornerShape(50)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Salvar alteração")
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                updateTaskSeriesRuleUseCase(
+                                                    series = seriesItem,
+                                                    newRecurrence = RecurrenceSpec(
+                                                        type = selectedType,
+                                                        interval = seriesItem.recurrence.interval.coerceAtLeast(1)
+                                                    )
+                                                )
+                                            }.onSuccess { updated ->
+                                                draftRulesBySeriesId.remove(seriesItem.id)
+                                                errorMessage = null
+                                                statusMessage = "Regra de \"${updated.title}\" atualizada para ${updated.recurrence.type.toPtLabel()}."
+                                            }.onFailure { err ->
+                                                errorMessage = err.message ?: "Falha ao atualizar regra."
+                                            }
+                                        }
+                                    },
+                                    enabled = hasChanges,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text("Salvar alteração")
+                                }
+
+                                OutlinedButton(
+                                    onClick = { pendingDeleteSeries = seriesItem },
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
@@ -617,6 +857,122 @@ fun TasksHubScreen(
             }
         }
     }
+
+    if (showDatePicker) {
+        val initialMillis = scheduledDateTime.toLocalDate()
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val dpState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dpState.selectedDateMillis?.let { utcMillis ->
+                        val pickedDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        scheduledDateTime = LocalDateTime.of(pickedDate, scheduledDateTime.toLocalTime())
+                        errorMessage = null
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+            }
+        ) {
+            DatePicker(state = dpState)
+        }
+    }
+
+    if (showTimePicker) {
+        val tpState = rememberTimePickerState(
+            initialHour = scheduledDateTime.hour,
+            initialMinute = scheduledDateTime.minute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Selecionar horário") },
+            text = { TimePicker(state = tpState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scheduledDateTime = scheduledDateTime
+                        .withHour(tpState.hour)
+                        .withMinute(tpState.minute)
+                        .withSecond(0)
+                        .withNano(0)
+                    errorMessage = null
+                    showTimePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Cancelar") }
+            }
+        )
+    }
+    pendingDeleteSeries?.let { targetSeries ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSeries = null },
+            title = { Text("Excluir tarefa/série") },
+            text = {
+                Text("Deseja excluir \"${targetSeries.title}\" e suas ocorrências/alarmes agendados? Esta ação não pode ser desfeita.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val toDelete = targetSeries
+                    pendingDeleteSeries = null
+                    scope.launch {
+                        runCatching {
+                            deleteTaskSeriesUseCase(toDelete.id)
+                        }.onSuccess {
+                            draftRulesBySeriesId.remove(toDelete.id)
+                            errorMessage = null
+                            statusMessage = "Tarefa \"${toDelete.title}\" excluída."
+                        }.onFailure { err ->
+                            errorMessage = err.message ?: "Falha ao excluir tarefa."
+                        }
+                    }
+                }) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSeries = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    pendingDeleteOccurrenceId?.let { occId ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteOccurrenceId = null },
+            title = { Text("Excluir ocorrência") },
+            text = {
+                Text("Deseja excluir esta ocorrência e cancelar o alarme associado?")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val targetId = occId
+                    pendingDeleteOccurrenceId = null
+                    scope.launch {
+                        runCatching {
+                            deleteTaskOccurrenceUseCase(targetId)
+                        }.onSuccess {
+                            errorMessage = null
+                            statusMessage = "Ocorrência excluída."
+                        }.onFailure { err ->
+                            errorMessage = err.message ?: "Falha ao excluir ocorrência."
+                        }
+                    }
+                }) {
+                    Text("Excluir", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteOccurrenceId = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
 }
 
 @Composable
@@ -654,5 +1010,5 @@ private fun EmptyTasksPlaceholder(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
+}
 }

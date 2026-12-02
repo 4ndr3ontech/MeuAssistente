@@ -73,6 +73,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 @Composable
 fun HomeHubScreen(
@@ -306,8 +307,9 @@ fun HomeHubScreen(
                     minLines = 2,
                     maxLines = 3,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = draftInput, onAppendOrSetText = { draftInput = it; currentProposal = null; feedbackMessage = null } ) }
+                    )
 
                 Button(
                     onClick = {

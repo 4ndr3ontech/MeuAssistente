@@ -60,6 +60,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.TimeZone
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 @Composable
 fun FinanceScreen(
@@ -200,7 +201,8 @@ fun FinanceScreen(
                         label = { Text("Descrição da conta") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = titleInput, onAppendOrSetText = { titleInput = it; errorMessage = null } ) }
                     )
                     OutlinedTextField(
                         value = amountInput,

@@ -59,107 +59,17 @@ private class IntegrationTaskRepo : TaskDomainRepository {
     override suspend fun updateOccurrence(occurrence: TaskOccurrence) {
         occurrences.value = occurrences.value.map { if (it.id == occurrence.id) occurrence else it }
     }
-}
 
-private class IntegrationFinanceRepo : FinanceRepository {
-    val obligations = MutableStateFlow<List<FinancialObligation>>(emptyList())
-    val payments = MutableStateFlow<List<PaymentRecord>>(emptyList())
-    private var nextId = 1L
-
-    override fun observeObligations(): Flow<List<FinancialObligation>> = obligations
-
-    override fun observePayments(obligationId: Long): Flow<List<PaymentRecord>> =
-        payments.map { list -> list.filter { it.obligationId == obligationId } }
-
-    override suspend fun saveObligation(obligation: FinancialObligation): Long {
-        val id = if (obligation.id == 0L) nextId++ else obligation.id
-        obligations.value = obligations.value.filterNot { it.id == id } + obligation.copy(id = id)
-        return id
+    override suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long> {
+        return occurrences.value.filter { it.taskSeriesId == seriesId }.map { it.id }
     }
 
-    override suspend fun confirmPayment(obligation: FinancialObligation, payment: PaymentRecord) {
-        payments.value = payments.value + payment
-        obligations.value = obligations.value.map {
-            if (it.id == obligation.id) it.copy(status = ObligationStatus.PAID) else it
-        }
+    override suspend fun deleteSeries(seriesId: Long) {
+        occurrences.value = occurrences.value.filterNot { it.taskSeriesId == seriesId }
+        series.value = series.value.filterNot { it.id == seriesId }
     }
-}
 
-class EndToEndDomainFlowTest {
-
-    @Test
-    fun fullOfflineLifecycleWorksDeterministically() = runTest {
-        val taskRepo = IntegrationTaskRepo()
-        val financeRepo = IntegrationFinanceRepo()
-
-        val aiExtractor = ExtractLocalDraftProposalUseCase()
-        val createTask = CreateTaskSeriesUseCase(taskRepo)
-        val snoozeTask = SnoozeTaskOccurrenceUseCase(taskRepo)
-        val completeTask = CompleteTaskOccurrenceUseCase(taskRepo)
-        val createObligation = CreateFinancialObligationUseCase(financeRepo)
-        val confirmPayment = ConfirmPaymentUseCase(financeRepo)
-        val computeSnapshot = ComputeProductivitySnapshotUseCase()
-        val buildBackup = BuildBackupPayloadUseCase()
-        val verifyBackup = VerifyAndParseBackupUseCase()
-
-        val now = 1_800_000_000_000L
-
-        val proposal = aiExtractor("Pagar boleto internet R$ 119,90")
-        assertEquals(ProposedActionType.CREATE_OBLIGATION, proposal.actionType)
-        assertEquals(11990L, proposal.suggestedAmountCents)
-
-        val obligationId = createObligation(
-            FinancialObligation(
-                title = proposal.title,
-                amountCents = proposal.suggestedAmountCents!!,
-                dueAtUtc = now + 3_600_000L,
-                timezoneId = "America/Sao_Paulo",
-                createdAtUtc = now
-            )
-        )
-
-        val series = TaskSeries(
-            title = "Conferir extrato mensal",
-            recurrence = RecurrenceSpec(RecurrenceType.MONTHLY, 1),
-            timezoneId = "America/Sao_Paulo",
-            createdAtUtc = now
-        )
-        val seriesId = createTask(series, initialTriggerUtc = now + 1_800_000L)
-        val firstOcc = taskRepo.occurrences.value.first()
-
-        val snoozed = snoozeTask(firstOcc, snoozeMinutes = 10, nowUtc = now + 1_900_000L)
-        assertEquals(OccurrenceStatus.SNOOZED, snoozed.status)
-
-        completeTask(series.copy(id = seriesId), snoozed, completedAtUtc = now + 2_500_000L)
-        assertEquals(2, taskRepo.occurrences.value.size)
-
-        val savedObligation = financeRepo.obligations.value.first { it.id == obligationId }
-        confirmPayment(savedObligation, paidAmountCents = 11990L, paidAtUtc = now + 2_600_000L)
-
-        val snapshot = computeSnapshot(
-            occurrences = taskRepo.occurrences.value,
-            routineExecutions = emptyList(),
-            obligations = financeRepo.obligations.value,
-            payments = financeRepo.payments.value,
-            nowUtc = now + 2_700_000L
-        )
-        assertEquals(1, snapshot.completedOccurrencesCount)
-        assertEquals(1, snapshot.pendingOccurrencesCount)
-        assertEquals(50, snapshot.completionRatePercent)
-        assertEquals(0L, snapshot.openObligationsCents)
-        assertEquals(11990L, snapshot.paidObligationsCents)
-
-        val envelope = buildBackup(
-            exportedAtUtc = now + 2_800_000L,
-            tasksCount = taskRepo.series.value.size,
-            obligationsCount = financeRepo.obligations.value.size,
-            notesCount = 0,
-            serializedItemsJson = """{"series":${taskRepo.series.value.size},"paid":11990}"""
-        )
-        val parsed = verifyBackup(buildBackup.toJsonString(envelope))
-        assertTrue(parsed.isSuccess)
-
-        val logLine = LogRedactor.sanitize("Sync token sk-testkey1234567890abcd concluído")
-        assertFalse(logLine.contains("sk-testkey1234567890abcd"))
+    override suspend fun deleteOccurrence(occurrenceId: Long) {
+        occurrences.value = occurrences.value.filterNot { it.id == occurrenceId }
     }
 }

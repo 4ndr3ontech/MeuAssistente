@@ -68,6 +68,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 import java.util.TimeZone
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 private enum class QuickCategory(val label: String, val icon: ImageVector) {
     TASK("Tarefa", Icons.Rounded.TaskAlt),
@@ -164,8 +165,9 @@ fun QuickAddScreen(
                     minLines = 2,
                     maxLines = 3,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = draftText, onAppendOrSetText = { draftText = it; proposal = null; feedbackMessage = null } ) }
+                    )
 
                 Button(
                     onClick = {
@@ -368,8 +370,9 @@ fun QuickAddScreen(
                     label = { Text("Título") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = titleInput, onAppendOrSetText = { titleInput = it; feedbackMessage = null } ) }
+                    )
 
                 if (selectedCategory == QuickCategory.TASK) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -430,7 +433,8 @@ fun QuickAddScreen(
                         },
                         minLines = if (selectedCategory == QuickCategory.NOTE) 3 else 1,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = detailInput, onAppendOrSetText = { detailInput = it } ) }
                     )
                 }
 

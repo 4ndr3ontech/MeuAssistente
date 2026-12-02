@@ -51,6 +51,7 @@ import com.example.meuassistente.domain.repository.NoteRepository
 import com.example.meuassistente.domain.usecase.list.CreateChecklistUseCase
 import com.example.meuassistente.domain.usecase.list.SaveNoteUseCase
 import kotlinx.coroutines.launch
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 @Composable
 fun ListsAndNotesScreen(
@@ -146,8 +147,9 @@ fun ListsAndNotesScreen(
                             label = { Text("Nome da lista") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = listTitleInput, onAppendOrSetText = { listTitleInput = it } ) }
+                    )
                         Button(
                             onClick = {
                                 if (listTitleInput.isNotBlank()) {
@@ -281,16 +283,18 @@ fun ListsAndNotesScreen(
                             label = { Text("Título da nota") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = noteTitleInput, onAppendOrSetText = { noteTitleInput = it } ) }
+                    )
                         OutlinedTextField(
                             value = noteBodyInput,
                             onValueChange = { noteBodyInput = it },
                             label = { Text("Conteúdo da nota") },
                             minLines = 3,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = noteBodyInput, onAppendOrSetText = { noteBodyInput = it } ) }
+                    )
                         Button(
                             onClick = {
                                 if (noteTitleInput.isNotBlank() || noteBodyInput.isNotBlank()) {

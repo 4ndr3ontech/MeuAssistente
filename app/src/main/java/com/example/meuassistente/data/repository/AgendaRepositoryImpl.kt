@@ -25,6 +25,10 @@ class AgendaRepositoryImpl(
         calendarEventDao.updateEvent(event.toEntity())
     }
 
+    override suspend fun deleteEvent(event: CalendarEvent) {
+        calendarEventDao.deleteEventById(event.id)
+    }
+
     private fun CalendarEventEntity.toDomain(): CalendarEvent = CalendarEvent(
         id = id,
         title = title,

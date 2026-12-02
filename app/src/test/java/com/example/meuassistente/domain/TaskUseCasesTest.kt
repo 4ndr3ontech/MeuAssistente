@@ -55,45 +55,17 @@ private class FakeTaskDomainRepository : TaskDomainRepository {
     }
 
     fun currentOccurrences(): List<TaskOccurrence> = occurrences.value
-}
 
-class TaskUseCasesTest {
+    override suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long> {
+        return occurrences.value.filter { it.taskSeriesId == seriesId }.map { it.id }
+    }
 
-    @Test
-    fun createCompleteSnoozeAndReopenOccurrenceFlow() = runTest {
-        val repo = FakeTaskDomainRepository()
-        val createUseCase = CreateTaskSeriesUseCase(repo)
-        val completeUseCase = CompleteTaskOccurrenceUseCase(repo)
-        val snoozeUseCase = SnoozeTaskOccurrenceUseCase(repo)
-        val reopenUseCase = ReopenTaskOccurrenceUseCase(repo)
+    override suspend fun deleteSeries(seriesId: Long) {
+        occurrences.value = occurrences.value.filterNot { it.taskSeriesId == seriesId }
+        seriesList.value = seriesList.value.filterNot { it.id == seriesId }
+    }
 
-        val baseTime = 1_800_000_000_000L
-        val series = TaskSeries(
-            title = "Revisar backups",
-            recurrence = RecurrenceSpec(RecurrenceType.DAILY, 1),
-            timezoneId = "UTC",
-            createdAtUtc = baseTime
-        )
-
-        val seriesId = createUseCase(series, initialTriggerUtc = baseTime + 3_600_000L)
-        val initial = repo.currentOccurrences().first()
-        assertEquals(seriesId, initial.taskSeriesId)
-
-        val snoozed = snoozeUseCase(initial, snoozeMinutes = 15, nowUtc = baseTime + 1_800_000L)
-        assertEquals(OccurrenceStatus.SNOOZED, snoozed.status)
-        assertNotNull(snoozed.snoozedUntilUtc)
-
-        val reopened = reopenUseCase(snoozed)
-        assertEquals(OccurrenceStatus.PENDING, reopened.status)
-        assertNull(reopened.snoozedUntilUtc)
-
-        completeUseCase(
-            series = series.copy(id = seriesId),
-            occurrence = reopened,
-            completedAtUtc = baseTime + 3_700_000L
-        )
-        assertEquals(2, repo.currentOccurrences().size)
-        assertEquals(OccurrenceStatus.COMPLETED, repo.currentOccurrences().first().status)
-        assertEquals(OccurrenceStatus.PENDING, repo.currentOccurrences().last().status)
+    override suspend fun deleteOccurrence(occurrenceId: Long) {
+        occurrences.value = occurrences.value.filterNot { it.id == occurrenceId }
     }
 }

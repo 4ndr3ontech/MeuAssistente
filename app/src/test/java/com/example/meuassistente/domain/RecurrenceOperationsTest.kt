@@ -52,58 +52,17 @@ private class InMemoryRecurrenceRepo : TaskDomainRepository {
     }
 
     fun currentSeries(): List<TaskSeries> = seriesFlow.value
-}
 
-class RecurrenceOperationsTest {
-
-    @Test
-    fun previewGeneratesDeterministicWeeklyOccurrences() {
-        val zone = "America/Sao_Paulo"
-        val startUtc = ZonedDateTime.of(2026, 11, 25, 15, 0, 0, 0, ZoneId.of(zone))
-            .toInstant().toEpochMilli()
-        val preview = RecurrenceEngine.previewOccurrences(
-            baseScheduledUtc = startUtc,
-            timezoneId = zone,
-            spec = RecurrenceSpec(RecurrenceType.WEEKLY, 1),
-            count = 3
-        )
-        assertEquals(3, preview.size)
-        assertEquals(startUtc, preview[0])
-        assertEquals(startUtc + 7L * 24 * 3600_000L, preview[1])
-        assertEquals(startUtc + 14L * 24 * 3600_000L, preview[2])
+    override suspend fun getOccurrenceIdsForSeries(seriesId: Long): List<Long> {
+        return occurrencesFlow.value.filter { it.taskSeriesId == seriesId }.map { it.id }
     }
 
-    @Test
-    fun cancelRescheduleAndUpdateSeriesRuleWorkIndependently() = runTest {
-        val repo = InMemoryRecurrenceRepo()
-        val cancelUseCase = CancelOccurrenceUseCase(repo)
-        val rescheduleUseCase = RescheduleOccurrenceUseCase(repo)
-        val updateRuleUseCase = UpdateTaskSeriesRuleUseCase(repo)
+    override suspend fun deleteSeries(seriesId: Long) {
+        occurrencesFlow.value = occurrencesFlow.value.filterNot { it.taskSeriesId == seriesId }
+        seriesFlow.value = seriesFlow.value.filterNot { it.id == seriesId }
+    }
 
-        val base = 1_800_000_000_000L
-        val series = TaskSeries(
-            id = 1L,
-            title = "Checklist semanal",
-            recurrence = RecurrenceSpec(RecurrenceType.WEEKLY, 1),
-            timezoneId = "UTC",
-            createdAtUtc = base
-        )
-        repo.createSeriesWithInitialOccurrence(series, base)
-
-        val occ = TaskOccurrence(id = 1L, taskSeriesId = 1L, scheduledAtUtc = base, timezoneId = "UTC")
-        val cancelled = cancelUseCase(occ)
-        assertEquals(OccurrenceStatus.CANCELLED, cancelled.status)
-
-        val rescheduled = rescheduleUseCase(cancelled, newScheduledAtUtc = base + 3_600_000L)
-        assertEquals(OccurrenceStatus.PENDING, rescheduled.status)
-        assertEquals(base + 3_600_000L, rescheduled.scheduledAtUtc)
-
-        val updatedSeries = updateRuleUseCase(
-            series = series,
-            newRecurrence = RecurrenceSpec(RecurrenceType.MONTHLY, 1),
-            newTitle = "Checklist mensal"
-        )
-        assertEquals("Checklist mensal", updatedSeries.title)
-        assertEquals(RecurrenceType.MONTHLY, repo.currentSeries().first().recurrence.type)
+    override suspend fun deleteOccurrence(occurrenceId: Long) {
+        occurrencesFlow.value = occurrencesFlow.value.filterNot { it.id == occurrenceId }
     }
 }

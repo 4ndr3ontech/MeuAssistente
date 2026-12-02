@@ -51,6 +51,7 @@ import com.example.meuassistente.domain.usecase.routine.RecordRoutineExecutionUs
 import com.example.meuassistente.domain.usecase.routine.SaveRoutineDefUseCase
 import kotlinx.coroutines.launch
 import java.util.TimeZone
+import com.example.meuassistente.ui.components.VoiceMicIconButton
 
 @Composable
 fun RoutinesScreen(
@@ -128,7 +129,8 @@ fun RoutinesScreen(
                         label = { Text("Nome do hábito ou rotina") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = { VoiceMicIconButton(currentText = titleInput, onAppendOrSetText = { titleInput = it } ) }
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

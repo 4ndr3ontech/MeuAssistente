@@ -160,3 +160,24 @@ class UpdateTaskSeriesRuleUseCase(
         return updated
     }
 }
+
+class DeleteTaskSeriesUseCase(
+    private val repository: TaskDomainRepository,
+    private val onCancelOccurrence: ((occurrenceId: Long) -> Unit)? = null
+) {
+    suspend operator fun invoke(seriesId: Long) {
+        val occIds = repository.getOccurrenceIdsForSeries(seriesId)
+        occIds.forEach { id -> onCancelOccurrence?.invoke(id) }
+        repository.deleteSeries(seriesId)
+    }
+}
+
+class DeleteTaskOccurrenceUseCase(
+    private val repository: TaskDomainRepository,
+    private val onCancelOccurrence: ((occurrenceId: Long) -> Unit)? = null
+) {
+    suspend operator fun invoke(occurrenceId: Long) {
+        onCancelOccurrence?.invoke(occurrenceId)
+        repository.deleteOccurrence(occurrenceId)
+    }
+}
